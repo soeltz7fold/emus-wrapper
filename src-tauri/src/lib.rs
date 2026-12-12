@@ -2,11 +2,13 @@ mod navigation;
 mod settings;
 
 use std::{
+    net::{TcpStream, ToSocketAddrs},
     path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
 use navigation::{NavigationDecision, decide_frame_navigation, decide_main_navigation};
@@ -45,6 +47,21 @@ impl AppSettings {
 
         Ok(guard.close_to_tray)
     }
+}
+
+const HOME_URL: &str = "https://muse.ai";
+const OFFLINE_URL: &str = "emus://localhost/offline";
+
+// Fungsi ieu mariksa dua hal: DNS muse.ai bisa ditarjamahkeun, jeung koneksi TCP ka port 443 bisa dibuka dina 3 detik.
+// Mun salah sahijina gagal, dianggap offline.
+fn muse_is_reachable() -> bool {
+    let Ok(addresses) = ("muse.ai", 443).to_socket_addrs() else {
+        return false;
+    };
+
+    addresses
+        .into_iter()
+        .any(|address| TcpStream::connect_timeout(&address, Duration::from_secs(3)).is_ok())
 }
 
 fn log_navigation(kind: &str, decision: NavigationDecision, url: &Url) {
@@ -205,30 +222,40 @@ where
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default().register_uri_scheme_protocol(
-	    "emus",
-	    |_context, request| {
-		if request.uri().path() == "/offline" {
-		    tauri::http::Response::builder()
-		        .status(200)
-		        .header("Content-Type", "text/html; charset=utf-8")
-		        .header(
-		            "Content-Security-Policy",
-		            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-		        )
-		        .header("Cache-Control", "no-store")
-		        .body(include_str!("offline.html").as_bytes().to_vec())
-		        .expect("valid offline response")
-		} else {
-		    tauri::http::Response::builder()
-		        .status(404)
-		        .header("Content-Type", "text/plain; charset=utf-8")
-		        .body("Not found".as_bytes().to_vec())
-		        .expect("valid not-found response")
-		}
+    let mut builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
+    "emus",
+    |_context, request, responder| {
+		let path = request.uri().path().to_string();
+		std::thread::spawn(move || {
+		    let response = if path == "/retry" && muse_is_reachable() {
+		        tauri::http::Response::builder()
+		            .status(302)
+		            .header("Location", HOME_URL)
+		            .header("Cache-Control", "no-store")
+		            .body(Vec::new())
+		            .expect("valid retry response")
+		    } else if matches!(path.as_str(), "/offline" | "/retry") {
+		        tauri::http::Response::builder()
+		            .status(200)
+		            .header("Content-Type", "text/html; charset=utf-8")
+		            .header(
+		                "Content-Security-Policy",
+		                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+		            )
+		            .header("Cache-Control", "no-store")
+		            .body(include_str!("offline.html").as_bytes().to_vec())
+		            .expect("valid offline response")
+		    } else {
+		        tauri::http::Response::builder()
+		            .status(404)
+		            .header("Content-Type", "text/plain; charset=utf-8")
+		            .body("Not found".as_bytes().to_vec())
+		            .expect("valid not-found response")
+		    };
+		    responder.respond(response);
+		});
 	    },
 	);
-
     #[cfg(desktop)]
     {
         builder = builder
@@ -265,10 +292,23 @@ pub fn run() {
                 })
             };
 
-            let last_safe_url = Arc::new(Mutex::new(Url::parse("https://muse.ai")?));
+            let last_safe_url = Arc::new(Mutex::new(Url::parse(HOME_URL)?));
             let next_window_id = Arc::new(AtomicUsize::new(1));
 
-            let builder = WebviewWindowBuilder::from_config(app, window_config)?;
+            // OFFLINE_URL jeung muse_is_reachable() geus dijieun, tapi can aya anu make.
+            // Ku sabab clippy make -D warnings, kode anu teu kapake dianggap error dead_code.
+            //            let builder = WebviewWindowBuilder::from_config(app, window_config)?;
+
+            let initial_url = if muse_is_reachable() {
+                HOME_URL
+            } else {
+                OFFLINE_URL
+            };
+
+            let mut window_config = window_config.clone();
+            window_config.url = WebviewUrl::External(Url::parse(initial_url)?);
+            let builder = WebviewWindowBuilder::from_config(app, &window_config)?;
+
             let window = attach_navigation_handlers(
                 builder,
                 app.handle().clone(),
@@ -309,6 +349,8 @@ pub fn run() {
                     tauri::menu::CheckMenuItemBuilder::with_id("autostart", "Jalankan saat login")
                         .checked(autostart_enabled)
                         .build(app)?;
+                let reload_item =
+                    tauri::menu::MenuItemBuilder::with_id("reload", "Muat ulang").build(app)?;
 
                 let quit_item =
                     tauri::menu::MenuItemBuilder::with_id("quit", "Keluar").build(app)?;
@@ -317,6 +359,7 @@ pub fn run() {
                     .item(&close_to_tray_item)
                     .item(&autostart_item)
                     .separator()
+                    .item(&reload_item)
                     .item(&quit_item)
                     .build()?;
 
@@ -361,6 +404,12 @@ pub fn run() {
                                     let _ = tray_autostart_item.set_checked(was_enabled);
                                 }
                             }
+                        }
+                        "reload" => {
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.reload();
+                            }
+                            show_main_window(app);
                         }
                         "quit" => {
                             use tauri_plugin_window_state::AppHandleExt;

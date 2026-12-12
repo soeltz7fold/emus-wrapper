@@ -18,7 +18,10 @@ const ALLOWED_MAIN_HOSTS: &[&str] = &[
 pub fn decide_main_navigation(url: &Url) -> NavigationDecision {
     match url.scheme() {
         "about" | "blob" => NavigationDecision::AllowInApp,
-        "emus" if url.host_str() == Some("localhost") && url.path() == "/offline" => {
+        "emus"
+            if url.host_str() == Some("localhost")
+                && matches!(url.path(), "/offline" | "/retry") =>
+        {
             NavigationDecision::AllowInApp
         }
         "https" => match url.host_str() {
@@ -33,7 +36,10 @@ pub fn decide_main_navigation(url: &Url) -> NavigationDecision {
 
 pub fn decide_frame_navigation(url: &Url) -> NavigationDecision {
     match url.scheme() {
-        "emus" if url.host_str() == Some("localhost") && url.path() == "/offline" => {
+        "emus"
+            if url.host_str() == Some("localhost")
+                && matches!(url.path(), "/offline" | "/retry") =>
+        {
             NavigationDecision::AllowInApp
         }
         "http" | "https" | "about" | "blob" | "data" => NavigationDecision::AllowInApp,
@@ -80,6 +86,14 @@ mod tests {
         );
         assert_eq!(
             frame_decision("emus://localhost/offline"),
+            NavigationDecision::AllowInApp
+        );
+        assert_eq!(
+            main_decision("emus://localhost/retry"),
+            NavigationDecision::AllowInApp
+        );
+        assert_eq!(
+            frame_decision("emus://localhost/retry"),
             NavigationDecision::AllowInApp
         );
         assert_eq!(

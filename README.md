@@ -46,3 +46,13 @@ leuwih hampang RAM dina mesin uji. Menu tray boga opsi **Suspend pas
 nyumput**: sanggeus jendela nyumput 2 menit jeung aktivitas CPU sepi,
 proses WebKit dibekukeun sangkan CPU nol; mun masih aya aktivitas,
 suspend ditunda. Buka deui ti tray ngahurungkeun deui sacara otomatis.
+
+## Install di Ubuntu
+
+```bash
+sudo apt install ./emuS_0.1.0_amd64.deb
+```
+
+Paket `.deb` masang binary ka `/usr/bin/emus-wrapper`, launcher desktop,
+jeung ikon sistem. Dependensi WebKitGTK, GTK, AppIndicator, jeung librsvg
+dipasang ku apt.

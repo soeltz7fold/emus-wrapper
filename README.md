@@ -17,11 +17,12 @@ Dalam pengembangan aktif. Yang sudah terbukti jalan di Ubuntu 24.04:
 - Konten remote tidak diberi izin native Tauri (`withGlobalTauri: false`, capability permission kosong)
 - Aturan navigasi: muse.ai dan domain login tetap di aplikasi, tautan eksternal membuka browser default
 - Single instance dan ukuran jendela diingat setelah restart
-- Tray dengan menu Buka emuS, Tutup ke tray, Jalankan saat login, dan Keluar
+- Tray dengan menu Buka emuS, Tutup ke tray, Jalankan saat login, Muat ulang, dan Keluar
+- Halaman offline lokal saat muse.ai tidak terjangkau, dengan tombol Coba lagi
 - Autostart opsional, bawaan mati, terbukti membuka emuS setelah login GNOME
 
-Rencana berikutnya: halaman offline lokal, checklist uji MVP dan
-pengukuran RAM, lalu packaging `.deb`.
+Rencana berikutnya: checklist uji MVP dan pengukuran RAM, lalu
+packaging `.deb`.
 
 ## Pengembangan
 

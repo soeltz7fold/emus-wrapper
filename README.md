@@ -21,8 +21,11 @@ Dalam pengembangan aktif. Yang sudah terbukti jalan di Ubuntu 24.04:
 - Halaman offline lokal saat muse.ai tidak terjangkau, dengan tombol Coba lagi
 - Autostart opsional, bawaan mati, terbukti membuka emuS setelah login GNOME
 
-Rencana berikutnya: checklist uji MVP dan pengukuran RAM, lalu
-packaging `.deb`.
+Uji MVP: chat, side chat, artifact, upload/download, kartu opsi, dan
+shortcut terbukti jalan. Zoom hotkey, paste gambar, dan mic masih PR.
+RAM aktif sebanding Chrome, belum terbukti lebih ringan.
+
+Rencana berikutnya: keputusan optimasi RAM/CPU dan packaging `.deb`.
 
 ## Pengembangan
 

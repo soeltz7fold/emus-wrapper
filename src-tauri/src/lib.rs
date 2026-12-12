@@ -1,26 +1,189 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-use tauri::Manager;
+mod navigation;
 
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use navigation::{NavigationDecision, decide_frame_navigation, decide_main_navigation};
+use tauri::{
+    AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent},
+};
+
+fn log_navigation(kind: &str, decision: NavigationDecision, url: &Url) {
+    match url.host_str() {
+        Some(host) => {
+            eprintln!(
+                "[emus:navigation] {kind} {decision:?} {}://{host}",
+                url.scheme()
+            );
+        }
+        None => {
+            eprintln!("[emus:navigation] {kind} {decision:?} {}:", url.scheme());
+        }
+    }
+}
+
+fn open_external(url: &Url) {
+    if let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>) {
+        eprintln!("[emus:navigation] gagal muka tautan eksternal: {error}");
+    }
+}
+
+fn remember_safe_url(last_safe_url: &Mutex<Url>, url: &Url) {
+    if url.scheme() != "https" {
+        return;
+    }
+
+    let mut guard = match last_safe_url.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *guard = url.clone();
+}
+
+fn safe_url_snapshot(last_safe_url: &Mutex<Url>) -> Url {
+    let guard = match last_safe_url.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    guard.clone()
+}
+
+fn attach_navigation_handlers<'a, R, M>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+    app: AppHandle<R>,
+    last_safe_url: Arc<Mutex<Url>>,
+    next_window_id: Arc<AtomicUsize>,
+) -> WebviewWindowBuilder<'a, R, M>
+where
+    R: Runtime,
+    M: Manager<R>,
+{
+    let page_load_safe_url = Arc::clone(&last_safe_url);
+    let new_window_counter = Arc::clone(&next_window_id);
+
+    builder
+        .on_navigation(|url| {
+            let decision = decide_frame_navigation(url);
+            log_navigation("frame", decision, url);
+
+            match decision {
+                NavigationDecision::AllowInApp => true,
+                NavigationDecision::OpenExternal => {
+                    open_external(url);
+                    false
+                }
+                NavigationDecision::Block => false,
+            }
+        })
+        .on_page_load(move |window, payload| {
+            if payload.event() != PageLoadEvent::Started {
+                return;
+            }
+
+            let url = payload.url();
+            let decision = decide_main_navigation(url);
+            log_navigation("main", decision, url);
+
+            match decision {
+                NavigationDecision::AllowInApp => {
+                    remember_safe_url(&page_load_safe_url, url);
+                }
+                NavigationDecision::OpenExternal => {
+                    open_external(url);
+                    let _ = window.navigate(safe_url_snapshot(&page_load_safe_url));
+                }
+                NavigationDecision::Block => {
+                    let _ = window.navigate(safe_url_snapshot(&page_load_safe_url));
+                }
+            }
+        })
+        .on_new_window(move |url, features| {
+            let decision = decide_main_navigation(&url);
+            log_navigation("new-window", decision, &url);
+
+            match decision {
+                NavigationDecision::AllowInApp => {
+                    let id = new_window_counter.fetch_add(1, Ordering::Relaxed);
+                    let label = format!("popup-{id}");
+                    let child_safe_url = Arc::new(Mutex::new(url.clone()));
+
+                    match build_child_window(
+                        &app,
+                        label,
+                        url,
+                        features,
+                        child_safe_url,
+                        Arc::clone(&new_window_counter),
+                    ) {
+                        Ok(window) => NewWindowResponse::Create { window },
+                        Err(error) => {
+                            eprintln!("[emus:navigation] gagal nyieun popup: {error}");
+                            NewWindowResponse::Deny
+                        }
+                    }
+                }
+                NavigationDecision::OpenExternal => {
+                    open_external(&url);
+                    NewWindowResponse::Deny
+                }
+                NavigationDecision::Block => NewWindowResponse::Deny,
+            }
+        })
+}
+
+fn build_child_window<R>(
+    app: &AppHandle<R>,
+    label: String,
+    url: Url,
+    features: NewWindowFeatures,
+    last_safe_url: Arc<Mutex<Url>>,
+    next_window_id: Arc<AtomicUsize>,
+) -> tauri::Result<WebviewWindow<R>>
+where
+    R: Runtime,
+{
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        .title("emuS")
+        .inner_size(1000.0, 750.0)
+        .window_features(features);
+
+    let window =
+        attach_navigation_handlers(builder, app.clone(), last_safe_url, next_window_id).build()?;
+
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))?;
+    let _ = window.set_icon(icon);
+
+    Ok(window)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-	    if let Some(window) = app.get_webview_window("main") {
-		let icon = tauri::image::Image::from_bytes(
-		    include_bytes!("../icons/128x128.png"),
-		)
-		.expect("ikon emuS gagal dimuat");
-		let _ = window.set_icon(icon);
-	    }
-	    Ok(())
-	})
-        .invoke_handler(tauri::generate_handler![greet])
+            let Some(window_config) = app.config().app.windows.first() else {
+                return Err("konfigurasi jendela utama teu kapanggih".into());
+            };
+
+            let last_safe_url = Arc::new(Mutex::new(Url::parse("https://muse.ai")?));
+            let next_window_id = Arc::new(AtomicUsize::new(1));
+
+            let builder = WebviewWindowBuilder::from_config(app, window_config)?;
+            let window = attach_navigation_handlers(
+                builder,
+                app.handle().clone(),
+                last_safe_url,
+                next_window_id,
+            )
+            .build()?;
+
+            let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))?;
+            let _ = window.set_icon(icon);
+
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

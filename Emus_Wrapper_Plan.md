@@ -111,6 +111,8 @@ Konsep Rust: `fn main`, struct + impl, modules. Beres bila: aplikasi terbuka dar
 Allowlist muse.ai + domain login, link eksternal ke browser default, uji alur login asli.
 Konsep Rust: `enum`, `match`, `Option`, `Result`, operator `?`. Beres bila: suL bisa memprediksi URL mana yang tinggal di dalam dan menambahkan domain sendiri; login tidak putus.
 
+Status: selesai manual oleh suL 2026-12-12. Observasi 2A pada login asli menemukan host halaman utama `muse.ai`, `auth.muse.ai`, `www.facebook.com`, `www.instagram.com`, dan `auth.meta.com`; Stripe, pixel Facebook, dan DoubleClick muncul sebagai frame. Karena `on_navigation` Tauri/WebKitGTK tidak membedakan iframe dari halaman utama, policy dipisah: frame http/https diizinkan agar embed tidak rusak, halaman utama diperiksa lewat `on_page_load`, popup eksternal dibuka ke browser default, dan popup muse.ai/auth dibuat sebagai jendela anak dengan handler yang sama. Policy enum di `src-tauri/src/navigation.rs` diuji 4 unit test, `cargo clippy --all-targets --all-features -- -D warnings` bersih, capability permission dikosongkan, command template `greet` dan registrasi plugin opener dipindahkan dari jalur JavaScript. Uji GUI: tautan Example Domain lewat link shim `l.meta.ai` terbuka di Chrome sesuai jumlah klik suL, emuS tidak ikut pindah, lalu logout/login ulang melewati rantai auth dan kembali ke muse.ai. Log hanya mencatat skema + host, tanpa path/query.
+
 ### Tahap 3 — Single instance, window state, tray, autostart
 
 Klik kedua memfokuskan jendela lama, ukuran/posisi jendela diingat, ikon tray dengan menu Buka/Keluar dan toggle autostart + perilaku tutup-ke-tray, pengaturan lokal tersimpan.

@@ -14,10 +14,11 @@ Dalam pengembangan aktif. Yang sudah terbukti jalan di Ubuntu 24.04:
 
 - Jendela membuka muse.ai, login berhasil dan persisten setelah restart
 - Ikon launcher dan taskbar dari foto profil emuS
-- Konten remote tidak diberi izin native Tauri (`withGlobalTauri: false`)
+- Konten remote tidak diberi izin native Tauri (`withGlobalTauri: false`, capability permission kosong)
+- Aturan navigasi: muse.ai dan domain login tetap di aplikasi, tautan eksternal membuka browser default
 
-Rencana berikutnya: tray dan autostart, tautan eksternal ke browser
-default, halaman offline lokal, lalu packaging `.deb`.
+Rencana berikutnya: single instance, window state, tray dan autostart,
+halaman offline lokal, lalu packaging `.deb`.
 
 ## Pengembangan
 

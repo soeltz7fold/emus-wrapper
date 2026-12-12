@@ -50,9 +50,12 @@ suspend ditunda. Buka deui ti tray ngahurungkeun deui sacara otomatis.
 ## Install di Ubuntu
 
 ```bash
-sudo apt install ./emuS_0.1.0_amd64.deb
+sudo apt install ./emuS_0.1.0-beta.1_amd64.deb
 ```
 
 Paket `.deb` masang binary ka `/usr/bin/emus-wrapper`, launcher desktop,
 jeung ikon sistem. Dependensi WebKitGTK, GTK, AppIndicator, jeung librsvg
 dipasang ku apt.
+
+Status: **beta**. Fitur inti jalan, tapi zoom hotkey, paste gambar ti
+clipboard, jeung mic/dictation masih PR anu dipikanyaho di Linux/WebKitGTK.

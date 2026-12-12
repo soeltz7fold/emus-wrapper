@@ -1,0 +1,34 @@
+# emuS
+
+Wrapper desktop untuk [muse.ai](https://muse.ai), dibangun dengan
+Tauri v2 (Rust + WebKitGTK). Target pertama Ubuntu, dengan arsitektur yang
+disiapkan untuk multiplatform.
+
+> **Disclaimer:** emuS adalah proyek pribadi dan **bukan aplikasi resmi
+> Muse atau Meta**. Aplikasi ini hanya membuka muse.ai di jendela
+> desktop; semua layanan, akun, dan data tetap milik Muse.
+
+## Status
+
+Dalam pengembangan aktif. Yang sudah terbukti jalan di Ubuntu 24.04:
+
+- Jendela membuka muse.ai, login berhasil dan persisten setelah restart
+- Ikon launcher dan taskbar dari foto profil emuS
+- Konten remote tidak diberi izin native Tauri (`withGlobalTauri: false`)
+
+Rencana berikutnya: tray dan autostart, tautan eksternal ke browser
+default, halaman offline lokal, lalu packaging `.deb`.
+
+## Pengembangan
+
+Prasyarat: Rust stable via rustup, Node.js, dan paket sistem Tauri
+untuk Ubuntu (`libwebkit2gtk-4.1-dev` dan kawan-kawan).
+
+```bash
+npm install
+npm run tauri dev
+```
+
+## Lisensi
+
+[Apache-2.0](LICENSE)

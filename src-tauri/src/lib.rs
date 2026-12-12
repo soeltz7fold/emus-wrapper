@@ -1,15 +1,51 @@
 mod navigation;
+mod settings;
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use navigation::{NavigationDecision, decide_frame_navigation, decide_main_navigation};
+use settings::Settings;
+
 use tauri::{
     AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent},
 };
+
+struct AppSettings {
+    settings: Mutex<Settings>,
+    path: PathBuf,
+}
+
+impl AppSettings {
+    fn close_to_tray(&self) -> bool {
+        let guard = match self.settings.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.close_to_tray
+    }
+
+    fn toggle_close_to_tray(&self) -> std::io::Result<bool> {
+        let mut guard = match self.settings.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+
+        guard.close_to_tray = !guard.close_to_tray;
+        if let Err(error) = settings::save(&self.path, &guard) {
+            guard.close_to_tray = !guard.close_to_tray;
+            return Err(error);
+        }
+
+        Ok(guard.close_to_tray)
+    }
+}
 
 fn log_navigation(kind: &str, decision: NavigationDecision, url: &Url) {
     match url.host_str() {
@@ -28,6 +64,14 @@ fn log_navigation(kind: &str, decision: NavigationDecision, url: &Url) {
 fn open_external(url: &Url) {
     if let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>) {
         eprintln!("[emus:navigation] gagal muka tautan eksternal: {error}");
+    }
+}
+
+fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
     }
 }
 
@@ -162,15 +206,12 @@ where
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
+
     #[cfg(desktop)]
     {
         builder = builder
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
-                }
+                show_main_window(app);
             }))
             .plugin(
                 tauri_plugin_window_state::Builder::default()
@@ -189,6 +230,15 @@ pub fn run() {
                 return Err("konfigurasi jendela utama teu kapanggih".into());
             };
 
+            #[cfg(desktop)]
+            let app_settings = {
+                let settings_path = app.path().app_config_dir()?.join("settings.json");
+                Arc::new(AppSettings {
+                    settings: Mutex::new(settings::load(&settings_path)),
+                    path: settings_path,
+                })
+            };
+
             let last_safe_url = Arc::new(Mutex::new(Url::parse("https://muse.ai")?));
             let next_window_id = Arc::new(AtomicUsize::new(1));
 
@@ -202,7 +252,70 @@ pub fn run() {
             .build()?;
 
             let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))?;
-            let _ = window.set_icon(icon);
+            let _ = window.set_icon(icon.clone());
+
+            #[cfg(desktop)]
+            {
+                let close_settings = Arc::clone(&app_settings);
+                let close_app = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                        && close_settings.close_to_tray()
+                    {
+                        api.prevent_close();
+                        if let Some(window) = close_app.get_webview_window("main") {
+                            let _ = window.hide();
+                        }
+                    }
+                });
+
+                let open_item =
+                    tauri::menu::MenuItemBuilder::with_id("open", "Buka emuS").build(app)?;
+                let close_to_tray_item =
+                    tauri::menu::CheckMenuItemBuilder::with_id("close-to-tray", "Tutup ke tray")
+                        .checked(app_settings.close_to_tray())
+                        .build(app)?;
+                let quit_item =
+                    tauri::menu::MenuItemBuilder::with_id("quit", "Keluar").build(app)?;
+                let menu = tauri::menu::MenuBuilder::new(app)
+                    .item(&open_item)
+                    .item(&close_to_tray_item)
+                    .separator()
+                    .item(&quit_item)
+                    .build()?;
+
+                let tray_settings = Arc::clone(&app_settings);
+                let tray_check_item = close_to_tray_item.clone();
+                tauri::tray::TrayIconBuilder::with_id("emus-tray")
+                    .icon(icon)
+                    .tooltip("emuS")
+                    .menu(&menu)
+                    .show_menu_on_left_click(true)
+                    .on_menu_event(move |app, event| match event.id().as_ref() {
+                        "open" => show_main_window(app),
+                        "close-to-tray" => match tray_settings.toggle_close_to_tray() {
+                            Ok(close_to_tray) => {
+                                let _ = tray_check_item.set_checked(close_to_tray);
+                            }
+                            Err(error) => {
+                                eprintln!("[emus:settings] gagal nyimpen pengaturan: {error}");
+                                let _ = tray_check_item.set_checked(tray_settings.close_to_tray());
+                            }
+                        },
+                        "quit" => {
+                            use tauri_plugin_window_state::AppHandleExt;
+
+                            let _ = app.save_window_state(
+                                tauri_plugin_window_state::StateFlags::SIZE
+                                    | tauri_plugin_window_state::StateFlags::POSITION
+                                    | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                            );
+                            app.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .build(app)?;
+            }
 
             Ok(())
         })

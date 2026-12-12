@@ -18,7 +18,8 @@
         "title": "emuS",
         "url": "https://muse.ai",
         "width": 1200,
-        "height": 800
+        "height": 800,
+	"zoomHotkeysEnabled": false
       }
     ],
     "security": {

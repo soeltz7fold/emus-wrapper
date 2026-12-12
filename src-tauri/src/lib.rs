@@ -227,13 +227,26 @@ pub fn run() {
     |_context, request, responder| {
 		let path = request.uri().path().to_string();
 		std::thread::spawn(move || {
-		    let response = if path == "/retry" && muse_is_reachable() {
-		        tauri::http::Response::builder()
-		            .status(302)
-		            .header("Location", HOME_URL)
-		            .header("Cache-Control", "no-store")
-		            .body(Vec::new())
-		            .expect("valid retry response")
+		    let reachable = path == "/retry" && muse_is_reachable();
+		    if path == "/retry" {
+		    	eprintln!("[emus:offline] retry reachable={reachable}");
+		    }
+
+		    let response = if reachable {
+		    tauri::http::Response::builder()
+			    .status(200)
+			    .header("Content-Type", "text/html; charset=utf-8")
+			    .header(
+				"Content-Security-Policy",
+				"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+			    )
+			    .header("Cache-Control", "no-store")
+			    .body(
+				"<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=https://muse.ai\">"
+				    .as_bytes()
+				    .to_vec(),
+			    )
+			    .expect("valid retry response")
 		    } else if matches!(path.as_str(), "/offline" | "/retry") {
 		        tauri::http::Response::builder()
 		            .status(200)

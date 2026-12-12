@@ -1,5 +1,6 @@
 mod navigation;
 mod settings;
+mod suspend;
 
 use std::{
     net::{TcpStream, ToSocketAddrs},
@@ -31,6 +32,27 @@ impl AppSettings {
             Err(poisoned) => poisoned.into_inner(),
         };
         guard.close_to_tray
+    }
+
+    fn suspend_on_hide(&self) -> bool {
+        let guard = match self.settings.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.suspend_on_hide
+    }
+
+    fn toggle_suspend_on_hide(&self) -> std::io::Result<bool> {
+        let mut guard = match self.settings.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.suspend_on_hide = !guard.suspend_on_hide;
+        if let Err(error) = settings::save(&self.path, &guard) {
+            guard.suspend_on_hide = !guard.suspend_on_hide;
+            return Err(error);
+        }
+        Ok(guard.suspend_on_hide)
     }
 
     fn toggle_close_to_tray(&self) -> std::io::Result<bool> {
@@ -85,6 +107,7 @@ fn open_external(url: &Url) {
 }
 
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    suspend::resume();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -222,6 +245,11 @@ where
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: disetel samemeh Tauri/WebKit nyieun thread webview.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
     let mut builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
     "emus",
     |_context, request, responder| {
@@ -345,6 +373,9 @@ pub fn run() {
                         if let Some(window) = close_app.get_webview_window("main") {
                             let _ = window.hide();
                         }
+                        if close_settings.suspend_on_hide() {
+                            suspend::schedule();
+                        }
                     }
                 });
 
@@ -358,6 +389,12 @@ pub fn run() {
                     use tauri_plugin_autostart::ManagerExt;
                     app.autolaunch().is_enabled().unwrap_or(false)
                 };
+                let suspend_item = tauri::menu::CheckMenuItemBuilder::with_id(
+                    "suspend-on-hide",
+                    "Suspend pas nyumput",
+                )
+                .checked(app_settings.suspend_on_hide())
+                .build(app)?;
                 let autostart_item =
                     tauri::menu::CheckMenuItemBuilder::with_id("autostart", "Jalankan saat login")
                         .checked(autostart_enabled)
@@ -370,6 +407,7 @@ pub fn run() {
                 let menu = tauri::menu::MenuBuilder::new(app)
                     .item(&open_item)
                     .item(&close_to_tray_item)
+                    .item(&suspend_item)
                     .item(&autostart_item)
                     .separator()
                     .item(&reload_item)
@@ -379,6 +417,7 @@ pub fn run() {
                 let tray_settings = Arc::clone(&app_settings);
                 let tray_check_item = close_to_tray_item.clone();
                 let tray_autostart_item = autostart_item.clone();
+                let tray_suspend_item = suspend_item.clone();
 
                 tauri::tray::TrayIconBuilder::with_id("emus-tray")
                     .icon(icon)
@@ -394,6 +433,19 @@ pub fn run() {
                             Err(error) => {
                                 eprintln!("[emus:settings] gagal nyimpen pengaturan: {error}");
                                 let _ = tray_check_item.set_checked(tray_settings.close_to_tray());
+                            }
+                        },
+                        "suspend-on-hide" => match tray_settings.toggle_suspend_on_hide() {
+                            Ok(enabled) => {
+                                let _ = tray_suspend_item.set_checked(enabled);
+                                if !enabled {
+                                    suspend::resume();
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("[emus:settings] gagal nyimpen pengaturan: {error}");
+                                let _ =
+                                    tray_suspend_item.set_checked(tray_settings.suspend_on_hide());
                             }
                         },
                         "autostart" => {
@@ -419,12 +471,14 @@ pub fn run() {
                             }
                         }
                         "reload" => {
+                            suspend::resume();
                             if let Some(window) = app.get_webview_window("main") {
                                 let _ = window.reload();
                             }
                             show_main_window(app);
                         }
                         "quit" => {
+                            suspend::resume();
                             use tauri_plugin_window_state::AppHandleExt;
 
                             let _ = app.save_window_state(

@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Settings {
     pub close_to_tray: bool,
+    pub suspend_on_hide: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
+            suspend_on_hide: true,
         }
     }
 }
@@ -63,10 +65,12 @@ mod tests {
         ));
         let settings = Settings {
             close_to_tray: false,
+            suspend_on_hide: false,
         };
 
         save(&path, &settings).expect("save settings");
         assert!(!load(&path).close_to_tray);
+        assert!(!load(&path).suspend_on_hide);
         let _ = fs::remove_file(path);
     }
 }

@@ -40,3 +40,9 @@ npm run tauri dev
 ## Lisensi
 
 [Apache-2.0](LICENSE)
+
+Di Linux, DMABUF renderer WebKit dipareuman sacara standar sabab kabukti
+leuwih hampang RAM dina mesin uji. Menu tray boga opsi **Suspend pas
+nyumput**: sanggeus jendela nyumput 2 menit jeung aktivitas CPU sepi,
+proses WebKit dibekukeun sangkan CPU nol; mun masih aya aktivitas,
+suspend ditunda. Buka deui ti tray ngahurungkeun deui sacara otomatis.

@@ -16,9 +16,12 @@ Dalam pengembangan aktif. Yang sudah terbukti jalan di Ubuntu 24.04:
 - Ikon launcher dan taskbar dari foto profil emuS
 - Konten remote tidak diberi izin native Tauri (`withGlobalTauri: false`, capability permission kosong)
 - Aturan navigasi: muse.ai dan domain login tetap di aplikasi, tautan eksternal membuka browser default
+- Single instance dan ukuran jendela diingat setelah restart
+- Tray dengan menu Buka emuS, Tutup ke tray, Jalankan saat login, dan Keluar
+- Autostart opsional, bawaan mati, terbukti membuka emuS setelah login GNOME
 
-Rencana berikutnya: single instance, window state, tray dan autostart,
-halaman offline lokal, lalu packaging `.deb`.
+Rencana berikutnya: halaman offline lokal, checklist uji MVP dan
+pengukuran RAM, lalu packaging `.deb`.
 
 ## Pengembangan
 

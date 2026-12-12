@@ -213,6 +213,10 @@ pub fn run() {
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 show_main_window(app);
             }))
+            .plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                None,
+            ))
             .plugin(
                 tauri_plugin_window_state::Builder::default()
                     .with_state_flags(
@@ -275,17 +279,29 @@ pub fn run() {
                     tauri::menu::CheckMenuItemBuilder::with_id("close-to-tray", "Tutup ke tray")
                         .checked(app_settings.close_to_tray())
                         .build(app)?;
+                let autostart_enabled = {
+                    use tauri_plugin_autostart::ManagerExt;
+                    app.autolaunch().is_enabled().unwrap_or(false)
+                };
+                let autostart_item =
+                    tauri::menu::CheckMenuItemBuilder::with_id("autostart", "Jalankan saat login")
+                        .checked(autostart_enabled)
+                        .build(app)?;
+
                 let quit_item =
                     tauri::menu::MenuItemBuilder::with_id("quit", "Keluar").build(app)?;
                 let menu = tauri::menu::MenuBuilder::new(app)
                     .item(&open_item)
                     .item(&close_to_tray_item)
+                    .item(&autostart_item)
                     .separator()
                     .item(&quit_item)
                     .build()?;
 
                 let tray_settings = Arc::clone(&app_settings);
                 let tray_check_item = close_to_tray_item.clone();
+                let tray_autostart_item = autostart_item.clone();
+
                 tauri::tray::TrayIconBuilder::with_id("emus-tray")
                     .icon(icon)
                     .tooltip("emuS")
@@ -302,6 +318,28 @@ pub fn run() {
                                 let _ = tray_check_item.set_checked(tray_settings.close_to_tray());
                             }
                         },
+                        "autostart" => {
+                            use tauri_plugin_autostart::ManagerExt;
+
+                            let autolaunch = app.autolaunch();
+                            let was_enabled = autolaunch.is_enabled().unwrap_or(false);
+                            let result = if was_enabled {
+                                autolaunch.disable()
+                            } else {
+                                autolaunch.enable()
+                            };
+
+                            match result {
+                                Ok(()) => {
+                                    let enabled = autolaunch.is_enabled().unwrap_or(was_enabled);
+                                    let _ = tray_autostart_item.set_checked(enabled);
+                                }
+                                Err(error) => {
+                                    eprintln!("[emus:autostart] gagal ngarobah autostart: {error}");
+                                    let _ = tray_autostart_item.set_checked(was_enabled);
+                                }
+                            }
+                        }
                         "quit" => {
                             use tauri_plugin_window_state::AppHandleExt;
 

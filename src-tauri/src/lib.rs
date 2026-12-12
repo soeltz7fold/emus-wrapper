@@ -205,7 +205,29 @@ where
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default();
+    let mut builder = tauri::Builder::default().register_uri_scheme_protocol(
+	    "emus",
+	    |_context, request| {
+		if request.uri().path() == "/offline" {
+		    tauri::http::Response::builder()
+		        .status(200)
+		        .header("Content-Type", "text/html; charset=utf-8")
+		        .header(
+		            "Content-Security-Policy",
+		            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+		        )
+		        .header("Cache-Control", "no-store")
+		        .body(include_str!("offline.html").as_bytes().to_vec())
+		        .expect("valid offline response")
+		} else {
+		    tauri::http::Response::builder()
+		        .status(404)
+		        .header("Content-Type", "text/plain; charset=utf-8")
+		        .body("Not found".as_bytes().to_vec())
+		        .expect("valid not-found response")
+		}
+	    },
+	);
 
     #[cfg(desktop)]
     {

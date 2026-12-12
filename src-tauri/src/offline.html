@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <title>emuS — Tidak terhubung</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #d8d5d0;
+        color: #26231f;
+      }
+
+      main {
+        width: min(100%, 440px);
+        padding: 40px 36px;
+        border: 1px solid rgb(38 35 31 / 14%);
+        border-radius: 24px;
+        background: #f4f1ec;
+        box-shadow: 0 18px 50px rgb(38 35 31 / 16%);
+        text-align: center;
+      }
+
+      .mark {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 24px;
+        display: grid;
+        place-items: center;
+        border-radius: 20px;
+        background: #26231f;
+        color: #f4f1ec;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: 28px;
+        line-height: 1.2;
+        letter-spacing: -0.03em;
+      }
+
+      p {
+        margin: 0 0 28px;
+        color: #5f594f;
+        font-size: 16px;
+        line-height: 1.6;
+      }
+
+      a {
+        display: inline-block;
+        padding: 12px 22px;
+        border-radius: 999px;
+        background: #26231f;
+        color: #f4f1ec;
+        font-weight: 650;
+        text-decoration: none;
+      }
+
+      a:hover,
+      a:focus-visible {
+        background: #454038;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #211f1c;
+          color: #f4f1ec;
+        }
+
+        main {
+          border-color: rgb(244 241 236 / 14%);
+          background: #302d29;
+          box-shadow: 0 18px 50px rgb(0 0 0 / 35%);
+        }
+
+        .mark {
+          background: #f4f1ec;
+          color: #26231f;
+        }
+
+        p {
+          color: #c9c2b8;
+        }
+
+        a {
+          background: #f4f1ec;
+          color: #26231f;
+        }
+
+        a:hover,
+        a:focus-visible {
+          background: #ffffff;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">emuS</div>
+      <h1>Tidak bisa terhubung ke muse.ai</h1>
+      <p>
+        Periksa koneksi internetmu, lalu coba lagi. Sesi loginmu tetap
+        tersimpan di aplikasi ini.
+      </p>
+      <a href="https://muse.ai">Coba lagi</a>
+    </main>
+  </body>
+</html>
